@@ -54,6 +54,11 @@ async function runSelfTest(cfg){
   $('#bspeed').click(); await sleep(1200); const sp=await st();
   R('speed',sp.speed!==1&&$('#bspeed').textContent.indexOf(String(sp.speed))>=0,'speed='+sp.speed+' label='+$('#bspeed').textContent);
   await shot('audio-speed');
+  // background playback
+  const bp0=await st();
+  console.log('AUTOTEST SHOT bg-home'); await sleep(40000);
+  const bp1=await st();
+  R('background-continues',bp1.playing&&bp1.pos>bp0.pos+10,bp0.pos+'->'+bp1.pos+' playing='+bp1.playing);
   // night mode
   $('#theme').click(); await sleep(800);
   R('theme-light',document.body.classList.contains('light'));
@@ -64,6 +69,16 @@ async function runSelfTest(cfg){
   R('back-from-lesson',hashIs('#/series/'),location.hash);
   const a3=await st().catch(()=>({}));
   R('player-released-on-back',!a3.playing,JSON.stringify(a3));
+  // audio-only button on a lesson that has both video and audio sources
+  const both=LECTURES.find(l=>l.r.youtube&&l.r.soundcloud);
+  if(both){
+    location.hash='#/video/'+both.id; await sleep(1500);
+    $('#baud').click();
+    const aok=await waitFor(async()=>{const s=await st();return s.playing&&s.pos>2},60000);
+    const as=await st();
+    R('audio-only-button',aok&&!window.__nvideo,'lecture='+both.id+' source='+window.__nsource+' video='+window.__nvideo+' pos='+as.pos+' err='+as.error);
+    await shot('audio-only');
+  }
   // YouTube lesson
   const yl=LECTURES.find(l=>l.id===cfg.id)||LECTURES.find(l=>l.r.youtube);
   location.hash='#/video/'+yl.id; await sleep(1500);

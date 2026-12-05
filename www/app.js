@@ -224,7 +224,7 @@ async function startNativePlayback(l,audioOnly){
     st.textContent='جارٍ تجهيز البث…'; st.className='pstatus';
     const host=document.getElementById('nvhost');
     const rr=hostRect();
-    const r=await NP().load({youtube:l.r.youtube||'',soundcloud:l.r.soundcloud||'',audioOnly:!!audioOnly,title:l.title,rect:rr});
+    const r=await NP().load({youtube:l.r.youtube||'',soundcloud:l.r.soundcloud||'',audioOnly:!!audioOnly,title:l.title,poster:thumb(l)||'',rect:rr});
     loadedNative=true; window.__nvideo=!!r.video;
     document.getElementById('nplay').style.display='none';
     if(r.video){host.style.backgroundImage='none'}

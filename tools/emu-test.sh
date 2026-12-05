@@ -1,6 +1,6 @@
 #!/bin/bash
 mkdir -p out
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 adb shell am start -n com.magdy.amgadsamir/.MainActivity
 done_marker=0; seen=0
@@ -17,6 +17,18 @@ for i in $(seq 1 400); do
       sleep 5
       adb shell dumpsys activity activities | grep -m2 -E "topResumedActivity|mResumedActivity" > "out/src-$name.txt"
       adb exec-out screencap -p > "out/src-$name.png"
+      adb shell am start -n com.magdy.amgadsamir/.MainActivity >/dev/null
+    elif [ "$name" = "bg-home" ]; then
+      adb shell input keyevent KEYCODE_HOME; sleep 6
+      adb shell dumpsys media_session > out/media_session-bg.txt
+      adb shell dumpsys audio > out/audio-bg.txt
+      adb shell cmd statusbar expand-notifications; sleep 3
+      adb exec-out screencap -p > out/shot-notification.png
+      adb shell dumpsys notification --noredact > out/notification-dump.txt
+      adb shell cmd statusbar collapse; sleep 1
+      adb exec-out screencap -p > out/shot-bg-home-screen.png
+      sleep 12
+      adb shell dumpsys media_session > out/media_session-bg-later.txt
       adb shell am start -n com.magdy.amgadsamir/.MainActivity >/dev/null
     else
       sleep 1

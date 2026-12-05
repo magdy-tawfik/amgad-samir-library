@@ -13,7 +13,10 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.session.MediaSession;
+import android.content.Intent;
+import android.os.Build;
+import android.net.Uri;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -46,12 +49,16 @@ public class NativePlayerPlugin extends Plugin {
     private volatile boolean ydInit = false;
     private ExoPlayer player;
     private PlayerView view;
-    private MediaSession session;
     private volatile JSObject snap = new JSObject();
     private volatile String lastError = "";
 
     private static class Res {
         String url; String mime; boolean video; String source;
+    }
+
+    private static String tail(Throwable e) {
+        String m = String.valueOf(e.getMessage()).replace('\n', ' ');
+        return m.length() > 160 ? m.substring(m.length() - 160) : m;
     }
 
     private void initNewPipe() {
@@ -101,7 +108,15 @@ public class NativePlayerPlugin extends Plugin {
 
     private Res soundcloud(String id) throws Exception {
         initNewPipe();
-        StreamInfo info = StreamInfo.getInfo(ServiceList.SoundCloud, "https://api.soundcloud.com/tracks/" + id);
+        String cid = org.schabi.newpipe.extractor.services.soundcloud.SoundcloudParsingHelper.clientId();
+        okhttp3.OkHttpClient c = new okhttp3.OkHttpClient();
+        String body;
+        try (okhttp3.Response resp = c.newCall(new okhttp3.Request.Builder()
+                .url("https://api-v2.soundcloud.com/tracks/" + id + "?client_id=" + cid).build()).execute()) {
+            body = resp.body().string();
+        }
+        String permalink = new org.json.JSONObject(body).getString("permalink_url");
+        StreamInfo info = StreamInfo.getInfo(ServiceList.SoundCloud, permalink);
         AudioStream pick = null;
         for (AudioStream a : info.getAudioStreams()) {
             if (a.getDeliveryMethod() == DeliveryMethod.PROGRESSIVE_HTTP) { pick = a; break; }
@@ -114,6 +129,17 @@ public class NativePlayerPlugin extends Plugin {
         throw new Exception("no soundcloud stream");
     }
 
+    private void ensureService() {
+        Intent i = new Intent(getContext(), PlaybackService.class);
+        getContext().startService(i);
+        for (int k = 0; k < 60 && PlaybackService.player == null; k++) {
+            try { Thread.sleep(100); } catch (InterruptedException ignored) {}
+        }
+        if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            getActivity().runOnUiThread(() -> getActivity().requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1001));
+        }
+    }
+
     @PluginMethod
     public void load(PluginCall call) {
         final String yt = call.getString("youtube", "");
@@ -121,26 +147,28 @@ public class NativePlayerPlugin extends Plugin {
         final boolean audioOnly = call.getBoolean("audioOnly", false);
         final String title = call.getString("title", "");
         final JSObject rect = call.getObject("rect");
+        final String poster = call.getString("poster", "");
         io.execute(() -> {
+            ensureService();
             StringBuilder errs = new StringBuilder();
             Res res = null;
             if (!yt.isEmpty()) {
                 try { res = newPipeYouTube(yt, audioOnly); }
-                catch (Throwable e) { errs.append("np:").append(String.valueOf(e.getMessage()), 0, Math.min(80, String.valueOf(e.getMessage()).length())).append(";"); }
+                catch (Throwable e) { errs.append("np:").append(tail(e)).append(";"); }
                 if (res == null) {
                     try { res = ytdlp(yt, audioOnly); }
-                    catch (Throwable e) { errs.append("yd:").append(String.valueOf(e.getMessage()), 0, Math.min(80, String.valueOf(e.getMessage()).length())).append(";"); }
+                    catch (Throwable e) { errs.append("yd:").append(tail(e)).append(";"); }
                 }
             }
             if (res == null && !sc.isEmpty()) {
                 try { res = soundcloud(sc); }
-                catch (Throwable e) { errs.append("sc:").append(String.valueOf(e.getMessage()), 0, Math.min(80, String.valueOf(e.getMessage()).length())).append(";"); }
+                catch (Throwable e) { errs.append("sc:").append(tail(e)).append(";"); }
             }
             if (res == null) { call.reject("no source: " + errs); return; }
             final Res fr = res;
             final CountDownLatch latch = new CountDownLatch(1);
             getActivity().runOnUiThread(() -> {
-                try { start(fr, title, rect); } finally { latch.countDown(); }
+                try { start(fr, title, poster, rect); } finally { latch.countDown(); }
             });
             try { latch.await(10, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
             JSObject ret = new JSObject();
@@ -152,15 +180,15 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
-    private void start(Res r, String title, JSObject rect) {
+    private void start(Res r, String title, String poster, JSObject rect) {
         releaseInternal();
         lastError = "";
-        player = new ExoPlayer.Builder(getContext()).build();
-        player.addListener(new Player.Listener() {
-            @Override public void onPlayerError(PlaybackException e) { lastError = e.getErrorCodeName(); }
-        });
-        session = new MediaSession.Builder(getContext(), player).build();
-        MediaItem.Builder mb = new MediaItem.Builder().setUri(r.url);
+        player = PlaybackService.player;
+        if (player == null) { lastError = "SERVICE"; return; }
+        player.addListener(errListener);
+        MediaMetadata.Builder md = new MediaMetadata.Builder().setTitle(title).setArtist("الشيخ أمجد سمير");
+        if (poster != null && !poster.isEmpty()) md.setArtworkUri(Uri.parse(poster));
+        MediaItem.Builder mb = new MediaItem.Builder().setUri(r.url).setMediaMetadata(md.build());
         if (r.mime != null) mb.setMimeType(r.mime);
         player.setMediaItem(mb.build());
         player.prepare();
@@ -177,6 +205,10 @@ public class NativePlayerPlugin extends Plugin {
         if (rect != null) applyRect(rect, r.video);
         tick();
     }
+
+    private final Player.Listener errListener = new Player.Listener() {
+        @Override public void onPlayerError(PlaybackException e) { lastError = e.getErrorCodeName(); }
+    };
 
     private void applyRect(JSObject rect, boolean visible) {
         if (view == null) return;
@@ -218,8 +250,12 @@ public class NativePlayerPlugin extends Plugin {
             if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
             view = null;
         }
-        if (session != null) { session.release(); session = null; }
-        if (player != null) { player.release(); player = null; }
+        if (player != null) {
+            player.removeListener(errListener);
+            player.stop();
+            player.clearMediaItems();
+            player = null;
+        }
         snap = new JSObject();
     }
 
