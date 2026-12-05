@@ -187,8 +187,9 @@ function stopNative(){
   if(pollTimer){clearInterval(pollTimer);pollTimer=null}
   if(rectTimer){clearInterval(rectTimer);rectTimer=null}
   removeEventListener('scroll',syncRect);
-  if(loadedNative&&isNative()){NP().release();}
+  const p=(loadedNative&&isNative())?NP().release():Promise.resolve();
   loadedNative=false;
+  return p;
 }
 function hostRect(){
   const h=document.getElementById('nvhost'); if(!h)return null;
@@ -252,7 +253,7 @@ async function startNativePlayback(l,audioOnly){
   }
 }
 function wireNative(l){
-  const go=audioOnly=>{ if(loadedNative){stopNative();} startNativePlayback(l,audioOnly); };
+  const go=async audioOnly=>{ if(loadedNative){await stopNative();} startNativePlayback(l,audioOnly); };
   document.getElementById('nplay').onclick=()=>go(!l.r.youtube);
   document.getElementById('nvhost').onclick=()=>{ if(!loadedNative)go(!l.r.youtube); };
   document.getElementById('bplay').onclick=async()=>{
