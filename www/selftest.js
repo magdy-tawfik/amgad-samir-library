@@ -8,6 +8,7 @@ async function runSelfTest(cfg){
   const waitFor=async(fn,ms)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await fn())return true}catch(_){}await sleep(500)}return false};
   const hashIs=p=>(location.hash||'#/').startsWith(p);
   try{
+  window.__noauto=true;
   await sleep(4000);
   location.hash='#/'; await sleep(1500);
   await shot('home');
@@ -82,7 +83,7 @@ async function runSelfTest(cfg){
   // YouTube lesson
   const yl=LECTURES.find(l=>l.id===cfg.id)||LECTURES.find(l=>l.r.youtube);
   location.hash='#/video/'+yl.id; await sleep(1500);
-  $('#nplay').click();
+  $('#bin').click();
   const yok=await waitFor(async()=>{const s=await st();return s.playing&&s.pos>2},60000);
   const ys=await st();
   R('youtube-lesson-plays',yok,'source='+window.__nsource+' video='+window.__nvideo+' hasSC='+!!yl.r.soundcloud+' pos='+ys.pos+' err='+ys.error+' status='+$('#pstatus').textContent);

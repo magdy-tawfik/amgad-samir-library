@@ -205,7 +205,8 @@ function nativePlayerHtml(l){
   const poster=thumb(l)||'';
   return `<div class="nplayer"><div class="nposter" id="nvhost" style="${poster?`background-image:url('${poster}')`:''}">
       <button class="nplay" id="nplay">${l.r.youtube?'▶':'🎧'}</button></div></div>
-  <div class="ctrls">
+  ${l.r.youtube?'<div class="cbtns ybtns"><button class="nbtn big wide" id="bweb">▶ شاهد الفيديو</button><button class="nbtn" id="bin">تشغيل داخل التطبيق</button><button class="nbtn" id="baud">🎧 صوت فقط</button></div>':''}
+  <div class="ctrls" id="ctrls" style="${l.r.youtube?'display:none':''}">
     <input type="range" id="seek" min="0" max="1000" value="0">
     <div class="tline"><span id="tcur">0:00</span><span id="tdur">0:00</span></div>
     <div class="cbtns">
@@ -213,21 +214,20 @@ function nativePlayerHtml(l){
       <button class="nbtn big" id="bplay">▶</button>
       <button class="nbtn" id="bfwd">15 ››</button>
       <button class="nbtn" id="bspeed">1×</button>
-      ${l.r.youtube?'<button class="nbtn" id="baud">🎧 صوت فقط</button><button class="nbtn" id="bweb">▶ صفحة الفيديو</button>':''}
     </div>
   </div>
   <div class="pstatus" id="pstatus">اضغط تشغيل للبدء</div>`;
 }
 const SPEEDS=[1,1.25,1.5,2,0.75];
-async function startNativePlayback(l,audioOnly){
+async function startNativePlayback(l,audioOnly,preferSC){
   const st=document.getElementById('pstatus');
   try{
     st.textContent='جارٍ تجهيز البث…'; st.className='pstatus';
     const host=document.getElementById('nvhost');
     const rr=hostRect();
     if(!window.__dlL){window.__dlL=true;NP().addListener('dl',e=>{const s2=document.getElementById('pstatus');if(s2&&!loadedNative){const p=Math.max(0,Math.min(100,Math.round(e.pct||0)));s2.innerHTML='جارٍ تنزيل الدرس على جهازك… '+p+'%<div class="dlbar"><i style="width:'+p+'%"></i></div>';s2.className='pstatus'}});}
-    const r=await NP().load({youtube:l.r.youtube||'',soundcloud:l.r.soundcloud||'',audioOnly:!!audioOnly,title:l.title,poster:thumb(l)||'',rect:rr});
-    loadedNative=true; window.__nvideo=!!r.video;
+    const r=await NP().load({youtube:(preferSC&&l.r.soundcloud)?'':(l.r.youtube||''),soundcloud:l.r.soundcloud||'',audioOnly:!!audioOnly,title:l.title,poster:thumb(l)||'',rect:rr});
+    loadedNative=true; window.__nvideo=!!r.video; const cc=document.getElementById('ctrls'); if(cc)cc.style.display='block';
     document.getElementById('nplay').style.display='none';
     if(r.video){host.style.backgroundImage='none'}
     st.textContent=r.fellBack?'الفيديو غير متاح الآن — يعمل الصوت بدلاً منه':(r.video?'▶ يعمل الآن':'▶ يعمل الآن — صوت');
@@ -250,14 +250,14 @@ async function startNativePlayback(l,audioOnly){
     },500);
   }catch(e){
     console.log('AUTOTEST error '+(e&&e.message));
-    st.textContent='تعذّر تجهيز البث الآن — جارٍ فتح صفحة الفيديو داخل التطبيق'; st.className='pstatus warn';
-    if(l.r.youtube&&!window.__noauto){ NP().openWatch({videoId:l.r.youtube}); }
+    st.textContent='تعذّر تجهيز البث الآن — استخدم «شاهد الفيديو»'; st.className='pstatus warn';
   }
 }
 function wireNative(l){
-  const go=async audioOnly=>{ if(loadedNative){await stopNative();} startNativePlayback(l,audioOnly); };
-  document.getElementById('nplay').onclick=()=>go(!l.r.youtube);
-  document.getElementById('nvhost').onclick=()=>{ if(!loadedNative)go(!l.r.youtube); };
+  const go=async(audioOnly,preferSC)=>{ if(loadedNative){await stopNative();} startNativePlayback(l,audioOnly,preferSC); };
+  const watch=()=>NP().openWatch({videoId:l.r.youtube});
+  document.getElementById('nplay').onclick=()=>l.r.youtube?watch():go(true);
+  document.getElementById('nvhost').onclick=()=>{ if(l.r.youtube)watch(); else if(!loadedNative)go(true); };
   document.getElementById('bplay').onclick=async()=>{
     if(!loadedNative){go(!l.r.youtube);return}
     const s=await NP().state(); if(s.playing)NP().pause(); else NP().play();
@@ -272,8 +272,9 @@ function wireNative(l){
   const sk=document.getElementById('seek');
   sk.oninput=()=>{window.__seeking=true};
   sk.onchange=async()=>{ if(loadedNative){const s=await NP().state(); NP().seekTo({sec:sk.value/1000*s.dur});} window.__seeking=false; };
-  const bw=document.getElementById('bweb'); if(bw)bw.onclick=()=>NP().openWatch({videoId:l.r.youtube});
-  const ba=document.getElementById('baud'); if(ba)ba.onclick=()=>go(true);
+  const bw=document.getElementById('bweb'); if(bw)bw.onclick=watch;
+  const bi=document.getElementById('bin'); if(bi)bi.onclick=()=>go(false);
+  const ba=document.getElementById('baud'); if(ba)ba.onclick=()=>go(true,true);
 }
 function videoView(id){
   const l=LECTURES.find(x=>x.id===id);
