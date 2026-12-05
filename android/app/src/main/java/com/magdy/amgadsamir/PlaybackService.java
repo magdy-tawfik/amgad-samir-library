@@ -46,6 +46,7 @@ public class PlaybackService extends MediaSessionService {
             @Override public void seekToPreviousMediaItem() { ep.seekBack(); }
         };
         session = new MediaSession.Builder(this, fp).build();
+        addSession(session);
         DefaultMediaNotificationProvider np = new DefaultMediaNotificationProvider.Builder(this).build();
         np.setSmallIcon(R.drawable.ic_stat);
         setMediaNotificationProvider(np);
