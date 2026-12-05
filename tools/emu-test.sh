@@ -3,12 +3,28 @@ mkdir -p out
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 adb shell am start -n com.magdy.amgadsamir/.MainActivity
-sleep 35
-adb exec-out screencap -p > out/shot1.png
-sleep 10
-adb exec-out screencap -p > out/shot2.png
-adb shell dumpsys audio > out/audio.txt
-adb shell dumpsys media_session > out/media_session.txt
-adb logcat -d > out/logcat.txt; grep -iE "chromium.*(error|denied|blocked)|soundcloud" out/logcat.txt | head -40 > out/web-errors.txt || true
-grep -i "AUTOTEST" out/logcat.txt > out/autotest.txt || true
-grep -iE "AudioTrack|player state|started|PlayerBase" out/audio.txt | head -30 > out/audio-summary.txt || true
+done_marker=0; seen=0
+for i in $(seq 1 400); do
+  sleep 2
+  adb logcat -d > out/logcat.txt
+  grep -a "AUTOTEST" out/logcat.txt | sed 's/.*AUTOTEST/AUTOTEST/' > out/autotest.txt
+  total=$(grep -ac "AUTOTEST SHOT\|AUTOTEST SRC" out/autotest.txt)
+  while [ "$seen" -lt "$total" ]; do
+    seen=$((seen+1))
+    line=$(grep -a "AUTOTEST SHOT\|AUTOTEST SRC" out/autotest.txt | sed -n "${seen}p")
+    name=$(echo "$line" | awk '{print $3}'); kind=$(echo "$line" | awk '{print $2}')
+    if [ "$kind" = "SRC" ]; then
+      sleep 5
+      adb shell dumpsys activity activities | grep -m2 -E "topResumedActivity|mResumedActivity" > "out/src-$name.txt"
+      adb exec-out screencap -p > "out/src-$name.png"
+      adb shell am start -n com.magdy.amgadsamir/.MainActivity >/dev/null
+    else
+      sleep 1
+      adb exec-out screencap -p > "out/shot-$name.png"
+      case "$name" in audio*) adb shell dumpsys media_session > "out/media_session-$name.txt"; adb shell dumpsys audio > "out/audio-$name.txt";; esac
+    fi
+  done
+  grep -aq "AUTOTEST DONE" out/autotest.txt && break
+done
+grep -a "RESULT" out/autotest.txt > out/results.txt
+grep -aiE "chromium.*(error|denied)|FATAL|AndroidRuntime" out/logcat.txt | head -40 > out/errors.txt
