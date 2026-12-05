@@ -225,8 +225,14 @@ async function startNativePlayback(l,audioOnly){
     v.ontimeupdate=()=>{ if(st.className.indexOf('on')>=0) st.textContent='▶ يعمل الآن — '+fmt(v.currentTime)+' / '+fmt(v.duration); };
     v.onerror=()=>{ st.textContent='تعذّر تشغيل البث — جرّب مصدراً آخر بالأسفل'; st.className='pstatus warn'; };
   }catch(e){
-    console.log('AUTOTEST error '+(e&&e.message)); st.textContent='تعذّر تجهيز البث الآن — جرّب مرة أخرى أو مصدراً آخر بالأسفل';
-    st.className='pstatus warn';
+    console.log('AUTOTEST error '+(e&&e.message));
+    if(l.r.soundcloud){
+      st.textContent='الفيديو غير متاح الآن — تشغيل الصوت بدلاً منه'; st.className='pstatus warn';
+      const np=document.getElementById('nplayer'); if(np){np.outerHTML='<div class="player-wrap audio" id="sc-mount"></div>';}
+      mountSoundCloud(document.getElementById('sc-mount'),l.r.soundcloud,st);
+    }else{
+      st.textContent='تعذّر تجهيز البث الآن — جرّب مرة أخرى بعد قليل'; st.className='pstatus warn';
+    }
   }
 }
 function videoView(id){
