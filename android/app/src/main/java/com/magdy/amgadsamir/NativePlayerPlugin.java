@@ -93,6 +93,7 @@ public class NativePlayerPlugin extends Plugin {
     }
 
     private volatile boolean ydUpdated = false;
+    private volatile String lastYd = "";
     private Res ytdlp(String id, boolean audioOnly) throws Exception {
         if (!ydInit) synchronized (this) {
             if (!ydInit) { YoutubeDL.getInstance().init(getContext().getApplicationContext()); ydInit = true; }
@@ -102,24 +103,39 @@ public class NativePlayerPlugin extends Plugin {
             try { YoutubeDL.getInstance().updateYoutubeDL(getContext().getApplicationContext(), YoutubeDL.UpdateChannel.NIGHTLY.INSTANCE); }
             catch (Throwable ignored) {}
         }
-        String[] clients = {"android_vr", "ios", "tv_embedded", "mweb", "tv", "web_safari", "android"};
+        java.io.File dir = new java.io.File(getContext().getCacheDir(), "lectures");
+        dir.mkdirs();
+        String prefix = (audioOnly ? "a_" : "v_") + id;
+        java.io.File[] have = dir.listFiles((d, n) -> n.startsWith(prefix + ".") && !n.endsWith(".part") && !n.endsWith(".ytdl"));
+        if (have != null && have.length > 0 && have[0].length() > 100000) {
+            Res r = new Res(); r.source = "youtube"; r.url = Uri.fromFile(have[0]).toString(); r.video = !audioOnly; return r;
+        }
+        String[] clients = {"", "android_vr", "ios", "tv_embedded", "mweb", "tv", "web_safari"};
         StringBuilder errs = new StringBuilder();
         for (String cl : clients) {
             try {
                 YoutubeDLRequest req = new YoutubeDLRequest("https://www.youtube.com/watch?v=" + id);
-                req.addOption("-f", audioOnly ? "bestaudio[protocol^=http]/best[protocol^=http]" : "best[height<=720][protocol^=http]/best[protocol^=http]/best");
+                req.addOption("-f", audioOnly ? "bestaudio[ext=m4a]/bestaudio" : "18/best[ext=mp4][height<=720]/best[height<=720]/best");
+                req.addOption("-o", new java.io.File(dir, prefix + ".%(ext)s").getAbsolutePath());
                 req.addOption("--no-playlist");
-                req.addOption("--extractor-args", "youtube:player_client=" + cl);
-                com.yausername.youtubedl_android.mapper.VideoInfo vi = YoutubeDL.getInstance().getInfo(req);
-                if (vi.getUrl() != null && !vi.getUrl().isEmpty()) {
-                    Res r = new Res(); r.source = "youtube"; r.url = vi.getUrl(); r.video = !audioOnly;
+                req.addOption("--no-mtime");
+                if (!cl.isEmpty()) req.addOption("--extractor-args", "youtube:player_client=" + cl);
+                YoutubeDL.getInstance().execute(req, "dl-" + id, (progress, eta, line) -> {
+                    JSObject ev = new JSObject();
+                    ev.put("pct", progress);
+                    ev.put("eta", eta);
+                    notifyListeners("dl", ev);
+                    return kotlin.Unit.INSTANCE;
+                });
+                java.io.File[] got = dir.listFiles((d, n) -> n.startsWith(prefix + ".") && !n.endsWith(".part") && !n.endsWith(".ytdl"));
+                if (got != null && got.length > 0 && got[0].length() > 100000) {
+                    Res r = new Res(); r.source = "youtube"; r.url = Uri.fromFile(got[0]).toString(); r.video = !audioOnly;
                     return r;
                 }
-            } catch (Throwable e) { errs.append(cl).append(" "); lastYd = tail(e); }
+            } catch (Throwable e) { errs.append(cl.isEmpty() ? "default" : cl).append(" "); lastYd = tail(e); }
         }
         throw new Exception("all clients failed: " + errs + lastYd);
     }
-    private volatile String lastYd = "";
 
     private volatile String scClientId = null;
     private final okhttp3.OkHttpClient http = new okhttp3.OkHttpClient();
@@ -197,11 +213,11 @@ public class NativePlayerPlugin extends Plugin {
             StringBuilder errs = new StringBuilder();
             Res res = null;
             if (!yt.isEmpty()) {
-                try { res = newPipeYouTube(yt, audioOnly); }
-                catch (Throwable e) { errs.append("np:").append(tail(e)).append(";"); }
+                try { res = ytdlp(yt, audioOnly); }
+                catch (Throwable e) { errs.append("yd:").append(tail(e)).append(";"); }
                 if (res == null) {
-                    try { res = ytdlp(yt, audioOnly); }
-                    catch (Throwable e) { errs.append("yd:").append(tail(e)).append(";"); }
+                    try { res = newPipeYouTube(yt, audioOnly); }
+                    catch (Throwable e) { errs.append("np:").append(tail(e)).append(";"); }
                 }
             }
             if (res == null && !sc.isEmpty()) {

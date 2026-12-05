@@ -225,6 +225,7 @@ async function startNativePlayback(l,audioOnly){
     st.textContent='جارٍ تجهيز البث…'; st.className='pstatus';
     const host=document.getElementById('nvhost');
     const rr=hostRect();
+    if(!window.__dlL){window.__dlL=true;NP().addListener('dl',e=>{const s2=document.getElementById('pstatus');if(s2&&!loadedNative){const p=Math.max(0,Math.min(100,Math.round(e.pct||0)));s2.innerHTML='جارٍ تنزيل الدرس على جهازك… '+p+'%<div class="dlbar"><i style="width:'+p+'%"></i></div>';s2.className='pstatus'}});}
     const r=await NP().load({youtube:l.r.youtube||'',soundcloud:l.r.soundcloud||'',audioOnly:!!audioOnly,title:l.title,poster:thumb(l)||'',rect:rr});
     loadedNative=true; window.__nvideo=!!r.video;
     document.getElementById('nplay').style.display='none';
