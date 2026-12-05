@@ -87,6 +87,12 @@ async function runSelfTest(cfg){
   const ys=await st();
   R('youtube-lesson-plays',yok,'source='+window.__nsource+' video='+window.__nvideo+' hasSC='+!!yl.r.soundcloud+' pos='+ys.pos+' err='+ys.error+' status='+$('#pstatus').textContent);
   await shot('audio-youtube-lesson');
+  // in-app watch page (for lectures whose stream cannot be extracted)
+  window.__noauto=true;
+  location.hash='#/video/'+yl.id; await sleep(1500);
+  $('#bweb').click();
+  console.log('AUTOTEST SHOT web-watch'); await sleep(70000);
+  location.hash='#/video/'+yl.id; await sleep(1500);
   // source buttons
   const multi=LECTURES.find(l=>l.r.youtube&&l.r.soundcloud&&l.r.telegram&&l.r.spotify&&l['r']['apple-podcasts'])||LECTURES.find(l=>l.r.youtube&&l.r.telegram);
   location.hash='#/video/'+multi.id; await sleep(1500);

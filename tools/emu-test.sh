@@ -18,6 +18,14 @@ for i in $(seq 1 400); do
       adb shell dumpsys activity activities | grep -m2 -E "topResumedActivity|mResumedActivity" > "out/src-$name.txt"
       adb exec-out screencap -p > "out/src-$name.png"
       adb shell am start -n com.magdy.amgadsamir/.MainActivity >/dev/null
+    elif [ "$name" = "web-watch" ]; then
+      sleep 20; adb exec-out screencap -p > out/shot-web-loaded.png
+      adb shell input tap 160 190; sleep 12
+      adb exec-out screencap -p > out/shot-web-playing.png
+      adb shell dumpsys audio > out/audio-web.txt
+      adb shell dumpsys media_session > out/media_session-web.txt
+      sleep 5; adb exec-out screencap -p > out/shot-web-playing2.png
+      adb shell input keyevent BACK; sleep 2
     elif [ "$name" = "bg-home" ]; then
       adb shell input keyevent KEYCODE_HOME; sleep 6
       adb shell dumpsys media_session > out/media_session-bg.txt

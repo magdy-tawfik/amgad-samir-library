@@ -213,7 +213,7 @@ function nativePlayerHtml(l){
       <button class="nbtn big" id="bplay">▶</button>
       <button class="nbtn" id="bfwd">15 ››</button>
       <button class="nbtn" id="bspeed">1×</button>
-      ${l.r.youtube?'<button class="nbtn" id="baud">🎧 صوت فقط</button>':''}
+      ${l.r.youtube?'<button class="nbtn" id="baud">🎧 صوت فقط</button><button class="nbtn" id="bweb">▶ صفحة الفيديو</button>':''}
     </div>
   </div>
   <div class="pstatus" id="pstatus">اضغط تشغيل للبدء</div>`;
@@ -249,7 +249,8 @@ async function startNativePlayback(l,audioOnly){
     },500);
   }catch(e){
     console.log('AUTOTEST error '+(e&&e.message));
-    st.textContent='تعذّر تجهيز البث الآن — جرّب مرة أخرى أو استخدم المصادر بالأسفل'; st.className='pstatus warn';
+    st.textContent='تعذّر تجهيز البث الآن — جارٍ فتح صفحة الفيديو داخل التطبيق'; st.className='pstatus warn';
+    if(l.r.youtube&&!window.__noauto){ NP().openWatch({videoId:l.r.youtube}); }
   }
 }
 function wireNative(l){
@@ -270,6 +271,7 @@ function wireNative(l){
   const sk=document.getElementById('seek');
   sk.oninput=()=>{window.__seeking=true};
   sk.onchange=async()=>{ if(loadedNative){const s=await NP().state(); NP().seekTo({sec:sk.value/1000*s.dur});} window.__seeking=false; };
+  const bw=document.getElementById('bweb'); if(bw)bw.onclick=()=>NP().openWatch({videoId:l.r.youtube});
   const ba=document.getElementById('baud'); if(ba)ba.onclick=()=>go(true);
 }
 function videoView(id){

@@ -92,19 +92,34 @@ public class NativePlayerPlugin extends Plugin {
         throw new Exception("no youtube stream");
     }
 
+    private volatile boolean ydUpdated = false;
     private Res ytdlp(String id, boolean audioOnly) throws Exception {
         if (!ydInit) synchronized (this) {
             if (!ydInit) { YoutubeDL.getInstance().init(getContext().getApplicationContext()); ydInit = true; }
         }
-        YoutubeDLRequest req = new YoutubeDLRequest("https://www.youtube.com/watch?v=" + id);
-        req.addOption("-f", audioOnly ? "bestaudio[protocol^=http]/best[protocol^=http]" : "best[height<=720][protocol^=http]/best[protocol^=http]/best");
-        req.addOption("--no-playlist");
-        req.addOption("--extractor-args", "youtube:player_client=android,ios,web_safari");
-        com.yausername.youtubedl_android.mapper.VideoInfo vi = YoutubeDL.getInstance().getInfo(req);
-        Res r = new Res(); r.source = "youtube"; r.url = vi.getUrl(); r.video = !audioOnly;
-        if (r.url == null || r.url.isEmpty()) throw new Exception("yt-dlp: empty url");
-        return r;
+        if (!ydUpdated) {
+            ydUpdated = true;
+            try { YoutubeDL.getInstance().updateYoutubeDL(getContext().getApplicationContext(), YoutubeDL.UpdateChannel.NIGHTLY.INSTANCE); }
+            catch (Throwable ignored) {}
+        }
+        String[] clients = {"android_vr", "ios", "tv_embedded", "mweb", "tv", "web_safari", "android"};
+        StringBuilder errs = new StringBuilder();
+        for (String cl : clients) {
+            try {
+                YoutubeDLRequest req = new YoutubeDLRequest("https://www.youtube.com/watch?v=" + id);
+                req.addOption("-f", audioOnly ? "bestaudio[protocol^=http]/best[protocol^=http]" : "best[height<=720][protocol^=http]/best[protocol^=http]/best");
+                req.addOption("--no-playlist");
+                req.addOption("--extractor-args", "youtube:player_client=" + cl);
+                com.yausername.youtubedl_android.mapper.VideoInfo vi = YoutubeDL.getInstance().getInfo(req);
+                if (vi.getUrl() != null && !vi.getUrl().isEmpty()) {
+                    Res r = new Res(); r.source = "youtube"; r.url = vi.getUrl(); r.video = !audioOnly;
+                    return r;
+                }
+            } catch (Throwable e) { errs.append(cl).append(" "); lastYd = tail(e); }
+        }
+        throw new Exception("all clients failed: " + errs + lastYd);
     }
+    private volatile String lastYd = "";
 
     private volatile String scClientId = null;
     private final okhttp3.OkHttpClient http = new okhttp3.OkHttpClient();
@@ -286,6 +301,13 @@ public class NativePlayerPlugin extends Plugin {
             player = null;
         }
         snap = new JSObject();
+    }
+
+    @PluginMethod public void openWatch(PluginCall call) {
+        Intent i = new Intent(getContext(), WatchActivity.class);
+        i.putExtra("videoId", call.getString("videoId", ""));
+        getActivity().startActivity(i);
+        call.resolve();
     }
 
     @PluginMethod public void state(PluginCall call) { call.resolve(snap); }
