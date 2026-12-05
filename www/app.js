@@ -3,7 +3,7 @@ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const ytThumb=id=>`https://img.youtube.com/vi/${id}/hqdefault.jpg`;
 const lecsOf=sid=>LECTURES.filter(l=>l.s===sid);
 const PARAMS=new URLSearchParams(location.search);
-const AUTOPLAY=PARAMS.has('autoplay');
+let AUTOPLAY=PARAMS.has('autoplay');
 const DEBUG=PARAMS.has('debug');
 function thumb(l){return l.r.youtube?ytThumb(l.r.youtube):null}
 function header(title,sub,back){
@@ -282,7 +282,7 @@ addEventListener('hashchange',route); route();
 fetch('autotest.json').then(r=>r.ok?r.json():null).then(j=>{
   if(!j||!isNative())return;
   const l=LECTURES.find(x=>x.id===j.id); if(!l)return;
-  console.log('AUTOTEST open '+j.id);
+  AUTOPLAY=true; console.log('AUTOTEST open '+j.id);
   location.hash='#/video/'+j.id;
-  setTimeout(()=>{console.log('AUTOTEST start');startNativePlayback(l,!!j.audioOnly).then(()=>console.log('AUTOTEST started'));},2000);
+  setTimeout(()=>{if(!l.r.youtube)return;console.log('AUTOTEST start');startNativePlayback(l,!!j.audioOnly).then(()=>console.log('AUTOTEST started'));},2000);
 }).catch(()=>{});
