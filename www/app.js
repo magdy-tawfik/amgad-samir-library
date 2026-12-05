@@ -225,7 +225,7 @@ async function startNativePlayback(l,audioOnly){
     v.ontimeupdate=()=>{ if(st.className.indexOf('on')>=0) st.textContent='▶ يعمل الآن — '+fmt(v.currentTime)+' / '+fmt(v.duration); };
     v.onerror=()=>{ st.textContent='تعذّر تشغيل البث — جرّب مصدراً آخر بالأسفل'; st.className='pstatus warn'; };
   }catch(e){
-    st.textContent='تعذّر تجهيز البث الآن — جرّب مرة أخرى أو مصدراً آخر بالأسفل';
+    console.log('AUTOTEST error '+(e&&e.message)); st.textContent='تعذّر تجهيز البث الآن — جرّب مرة أخرى أو مصدراً آخر بالأسفل';
     st.className='pstatus warn';
   }
 }
@@ -272,3 +272,11 @@ function route(){
   window.scrollTo(0,0);
 }
 addEventListener('hashchange',route); route();
+// CI smoke test hook: only active when a build adds autotest.json
+fetch('autotest.json').then(r=>r.ok?r.json():null).then(j=>{
+  if(!j||!isNative())return;
+  const l=LECTURES.find(x=>x.id===j.id); if(!l)return;
+  console.log('AUTOTEST open '+j.id);
+  location.hash='#/video/'+j.id;
+  setTimeout(()=>{console.log('AUTOTEST start');startNativePlayback(l,!!j.audioOnly).then(()=>console.log('AUTOTEST started'));},2000);
+}).catch(()=>{});
