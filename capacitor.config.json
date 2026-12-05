@@ -1,0 +1,6 @@
+{
+  "appId": "com.magdy.amgadsamir",
+  "appName": "مكتبة الشيخ أمجد سمير",
+  "webDir": "www",
+  "android": { "allowMixedContent": true }
+}
