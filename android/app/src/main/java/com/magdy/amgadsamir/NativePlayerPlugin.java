@@ -106,27 +106,56 @@ public class NativePlayerPlugin extends Plugin {
         return r;
     }
 
+    private volatile String scClientId = null;
+    private final okhttp3.OkHttpClient http = new okhttp3.OkHttpClient();
+    private static final String DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+
+    private String httpGet(String url) throws Exception {
+        try (okhttp3.Response resp = http.newCall(new okhttp3.Request.Builder().url(url).header("User-Agent", DESKTOP_UA).build()).execute()) {
+            if (!resp.isSuccessful()) throw new Exception("http " + resp.code());
+            return resp.body().string();
+        }
+    }
+
+    private String scClient() throws Exception {
+        if (scClientId != null) return scClientId;
+        String html = httpGet("https://soundcloud.com");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://a-v2\\.sndcdn\\.com/assets/[^\"]*\\.js").matcher(html);
+        java.util.List<String> js = new java.util.ArrayList<>();
+        while (m.find()) js.add(m.group());
+        java.util.Collections.reverse(js);
+        java.util.regex.Pattern cp = java.util.regex.Pattern.compile("client_id:\"([A-Za-z0-9]+)\"");
+        for (String u : js) {
+            try {
+                java.util.regex.Matcher cm = cp.matcher(httpGet(u));
+                if (cm.find()) { scClientId = cm.group(1); return scClientId; }
+            } catch (Exception ignored) {}
+        }
+        throw new Exception("no client id");
+    }
+
     private Res soundcloud(String id) throws Exception {
-        initNewPipe();
-        String cid = org.schabi.newpipe.extractor.services.soundcloud.SoundcloudParsingHelper.clientId();
-        okhttp3.OkHttpClient c = new okhttp3.OkHttpClient();
-        String body;
-        try (okhttp3.Response resp = c.newCall(new okhttp3.Request.Builder()
-                .url("https://api-v2.soundcloud.com/tracks/" + id + "?client_id=" + cid).build()).execute()) {
-            body = resp.body().string();
+        String cid = scClient();
+        org.json.JSONObject t = new org.json.JSONObject(httpGet("https://api-v2.soundcloud.com/tracks/" + id + "?client_id=" + cid));
+        String auth = t.optString("track_authorization", "");
+        org.json.JSONArray tc = t.getJSONObject("media").getJSONArray("transcodings");
+        String pickUrl = null, pickProto = null;
+        for (int pass = 0; pass < 3 && pickUrl == null; pass++) {
+            for (int i = 0; i < tc.length(); i++) {
+                org.json.JSONObject o = tc.getJSONObject(i);
+                org.json.JSONObject f = o.getJSONObject("format");
+                String proto = f.optString("protocol"), mime = f.optString("mime_type");
+                boolean ok = pass == 0 ? proto.equals("progressive")
+                        : pass == 1 ? (proto.equals("hls") && (mime.contains("mpeg") || mime.contains("mp4")))
+                        : true;
+                if (ok) { pickUrl = o.getString("url"); pickProto = proto; break; }
+            }
         }
-        String permalink = new org.json.JSONObject(body).getString("permalink_url");
-        StreamInfo info = StreamInfo.getInfo(ServiceList.SoundCloud, permalink);
-        AudioStream pick = null;
-        for (AudioStream a : info.getAudioStreams()) {
-            if (a.getDeliveryMethod() == DeliveryMethod.PROGRESSIVE_HTTP) { pick = a; break; }
-        }
-        Res r = new Res(); r.source = "soundcloud"; r.video = false;
-        if (pick != null) { r.url = pick.getContent(); return r; }
-        for (AudioStream a : info.getAudioStreams()) {
-            if (a.getDeliveryMethod() == DeliveryMethod.HLS) { r.url = a.getContent(); r.mime = MimeTypes.APPLICATION_M3U8; return r; }
-        }
-        throw new Exception("no soundcloud stream");
+        if (pickUrl == null) throw new Exception("no transcodings");
+        org.json.JSONObject st = new org.json.JSONObject(httpGet(pickUrl + "?client_id=" + cid + (auth.isEmpty() ? "" : "&track_authorization=" + auth)));
+        Res r = new Res(); r.source = "soundcloud"; r.video = false; r.url = st.getString("url");
+        if (pickProto.equals("hls")) r.mime = MimeTypes.APPLICATION_M3U8;
+        return r;
     }
 
     private void ensureService() {
